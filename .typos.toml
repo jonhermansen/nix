@@ -2,6 +2,8 @@
 extend-exclude = [
   # Vendored
   "doc/manual/theme/highlight.js",
+  # Generated from the upstream YAML test suite
+  "src/libexpr-tests/yaml-test-suite.hh",
   # Contributor names
   "doc/manual/source/release-notes/",
   "maintainers/data/release-credits-handle-to-name.json",
@@ -77,6 +79,10 @@ extend-identifiers = { baZ = "baZ" }
 [type.allow-Sur]
 extend-glob = ["create-darwin-volume.sh", "install-darwin-multi-user.sh"] # macOS Big Sur
 extend-words = { Sur = "Sur" }
+
+[type.allow-alse]
+extend-glob = ["fromYAML.cc"] # tail of "false", compared after its first letter
+extend-words = { alse = "alse" }
 
 [type.allow-skool]
 extend-glob = ["nix-channel.cc"]

@@ -18,26 +18,32 @@ on:
     tags:
       - "*-yaml.*"
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   create-release:
     runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: tag
-        run: echo "tag=${{ github.event.inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       - name: Create the release (as a draft) if it does not exist
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
         # Draft, so immutable-release protection (now the default on new
         # releases) doesn't lock the asset endpoints before per-platform
         # uploads land. The finalize job publishes the draft at the end.
         run: |
-          tag="${{ steps.tag.outputs.tag }}"
+          tag="$TAG"
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
                  --draft \
@@ -59,11 +65,14 @@ jobs:
             os: darwin
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 90
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/install-nix-action
+          persist-credentials: false
+      - uses: ./.github/actions/install-nix-action # zizmor: ignore[self-repository]
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           dogfood: false # bootstrap with stable upstream nix
@@ -98,8 +107,9 @@ jobs:
       - name: Upload tarball to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-release.outputs.tag }}
         run: |
-          gh release upload "${{ needs.create-release.outputs.tag }}" dist/* \
+          gh release upload "$TAG" dist/* \
             --repo "$GITHUB_REPOSITORY" --clobber
       # Nix's own installer (install.in), per-system, with this build's tarball hash
       # baked in and --tarball-url-prefix support. Downstream curls install-$system and
@@ -107,13 +117,14 @@ jobs:
       - name: Upload installer to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-release.outputs.tag }}
         run: |
           system=$(nix eval --raw --impure --expr builtins.currentSystem)
           nix build -L ".#hydraJobs.installerScriptForGHA.$system" --out-link result-installer
           # Asset name is the file's basename, so rename per-system (otherwise all three
           # legs upload "install" and --clobber collapses them to one).
           cp result-installer/install "install-$system"
-          gh release upload "${{ needs.create-release.outputs.tag }}" "install-$system" \
+          gh release upload "$TAG" "install-$system" \
             --repo "$GITHUB_REPOSITORY" --clobber
 
   # Flip the draft to a published release only after every build leg landed its
@@ -121,10 +132,13 @@ jobs:
   finalize:
     needs: [create-release, build]
     runs-on: ubuntu-26.04
+    permissions:
+      contents: write
     steps:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.create-release.outputs.tag }}
         run: |
-          gh release edit "${{ needs.create-release.outputs.tag }}" \
+          gh release edit "$TAG" \
             --repo "$GITHUB_REPOSITORY" --draft=false
