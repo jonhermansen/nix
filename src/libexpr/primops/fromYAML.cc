@@ -613,7 +613,7 @@ static void buildYAMLTree(
             auto key = tree.copy_to_arena(ryml::csubstr(keyStr.data(), keyStr.size()));
             state.forceValue(*a->value, a->pos);
             if (a->value->type() == nAttrs || a->value->type() == nList) {
-                tree._set_flags(child, ryml::KEY);
+                tree._add_flags(child, ryml::KEY);
                 tree.set_key(child, key);
                 buildYAMLTree(state, strict, *a->value, a->pos, tree, child, true, context);
             } else {
